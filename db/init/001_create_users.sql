@@ -4,8 +4,7 @@ CREATE TABLE users (
     email TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL
-        CHECK (role IN ('admin', 'judge','school_admin')),
-        -- TODO , host(manage events and entries)
+        CHECK (role IN ('admin', 'judge', 'school_admin', 'coordinator')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     -- soft delete: NULL = active. The row is kept so scores keep their judge.
     deleted_at TIMESTAMPTZ,
