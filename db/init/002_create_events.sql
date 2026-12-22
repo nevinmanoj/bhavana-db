@@ -22,6 +22,11 @@ CREATE TABLE events (
     -- student_age_group in 008_create_entry_members.sql); BOTH takes any age.
     age_group TEXT NOT NULL DEFAULT 'BOTH'
         CHECK (age_group IN ('JR', 'SR', 'BOTH')),
+    -- How many criteria, in event_criteria.sort_order, break a tie on total
+    -- score when results are computed. 0 = off: tied entries share the
+    -- position. Not a core field: editable until the event is finalized.
+    tiebreak_criteria_count INTEGER NOT NULL DEFAULT 1
+        CHECK (tiebreak_criteria_count >= 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT valid_member_range

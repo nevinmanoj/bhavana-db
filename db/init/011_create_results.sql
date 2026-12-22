@@ -6,6 +6,10 @@ CREATE TABLE results (
     position INTEGER CHECK (position IS NULL OR position >= 1),  -- NULL = unscored, not ranked
     points NUMERIC(10,2),                                        -- NULL = unscored, or no mapping for this position
     total_score NUMERIC(10,2) NOT NULL,
+    -- Title of the criterion that separated this entry from a neighbour with
+    -- the same total (snapshot, like the rest of the row). NULL = no tie on
+    -- total, or the tie was not broken and the position is shared.
+    tiebreak_criterion TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT uq_result_event_entry

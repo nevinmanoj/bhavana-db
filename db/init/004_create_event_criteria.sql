@@ -3,6 +3,9 @@ CREATE TABLE event_criteria (
     event_id BIGINT NOT NULL,
     title TEXT NOT NULL,
     max_score NUMERIC(10,2) NOT NULL,
+    -- Rank of the criterion: display order, and the order ties on total score
+    -- are broken in (see events.tiebreak_criteria_count).
+    sort_order INTEGER NOT NULL DEFAULT 0,
 
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
@@ -58,6 +61,19 @@ BEGIN
         -- Check target event (insert part)
         SELECT status INTO new_event_status
         FROM events WHERE id = NEW.event_id;
+
+        -- Reordering only (the tie-break rank) is allowed until the event is
+        -- finalized, since it only matters when results are computed.
+        IF NEW.event_id = OLD.event_id
+           AND NEW.title = OLD.title
+           AND NEW.max_score = OLD.max_score THEN
+            IF new_event_status = 'finalized' THEN
+                RAISE EXCEPTION
+                USING ERRCODE = 'P0218',
+                MESSAGE = 'Event criteria cannot be reordered once the event is finalized';
+            END IF;
+            RETURN NEW;
+        END IF;
 
         IF new_event_status NOT IN ('draft','preparing') THEN
             RAISE EXCEPTION
