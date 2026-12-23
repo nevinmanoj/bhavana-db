@@ -27,6 +27,12 @@ CREATE TABLE events (
     -- position. Not a core field: editable until the event is finalized.
     tiebreak_criteria_count INTEGER NOT NULL DEFAULT 1
         CHECK (tiebreak_criteria_count >= 0),
+    -- How results are worked out. 'marks': judges score every entry on every
+    -- criterion and entries are ranked by total. 'positions': judges enter
+    -- the final positions directly (entry_placements). Editable only in
+    -- draft or preparing, so it is fixed before judging can start.
+    scoring_mode TEXT NOT NULL DEFAULT 'marks'
+        CHECK (scoring_mode IN ('marks', 'positions')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT valid_member_range
@@ -81,6 +87,15 @@ BEGIN
             MESSAGE = 'Event core fields cannot be edited after leaving "draft"';
         END IF;
 
+    END IF;
+
+    -- The scoring mode decides what judges enter, so it is fixed once
+    -- judging can start.
+    IF NEW.scoring_mode IS DISTINCT FROM OLD.scoring_mode
+       AND OLD.status NOT IN ('draft', 'preparing') THEN
+        RAISE EXCEPTION
+        USING ERRCODE = 'P0219',
+        MESSAGE = FORMAT('Scoring mode can only be changed while the event is DRAFT or PREPARING. Current status: %s', OLD.status);
     END IF;
 
     RETURN NEW;

@@ -1,8 +1,8 @@
 -- Deletes EVERY event and everything hanging off it, whatever its status.
 --
 -- Removed along with the events (ON DELETE CASCADE): judges assigned to events,
--- criteria, entries, entry members, scores, standings and results. Schools,
--- students, users and app_settings are left alone.
+-- criteria, entries, entry members, scores, placements, standings and results.
+-- Schools, students, users and app_settings are left alone.
 --
 -- The status/lock triggers would refuse most of this (events outside
 -- draft/preparing, anything finalized, results at all), so their user triggers
@@ -26,6 +26,7 @@ ALTER TABLE event_criteria  DISABLE TRIGGER USER;
 ALTER TABLE entries         DISABLE TRIGGER USER;
 ALTER TABLE entry_members   DISABLE TRIGGER USER;
 ALTER TABLE scores          DISABLE TRIGGER USER;
+ALTER TABLE entry_placements DISABLE TRIGGER USER;
 ALTER TABLE event_standings DISABLE TRIGGER USER;
 ALTER TABLE results         DISABLE TRIGGER USER;
 
@@ -45,6 +46,7 @@ ALTER TABLE event_criteria  ENABLE TRIGGER USER;
 ALTER TABLE entries         ENABLE TRIGGER USER;
 ALTER TABLE entry_members   ENABLE TRIGGER USER;
 ALTER TABLE scores          ENABLE TRIGGER USER;
+ALTER TABLE entry_placements ENABLE TRIGGER USER;
 ALTER TABLE event_standings ENABLE TRIGGER USER;
 ALTER TABLE results         ENABLE TRIGGER USER;
 

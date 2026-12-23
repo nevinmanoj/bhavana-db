@@ -110,8 +110,10 @@ VALUES
 -- 1. The events, as drafts ----------------------------------------------------
 
 INSERT INTO events
-    (title, description, min_members, max_members, max_entries_per_school, status, category, age_group)
-SELECT s.title, COALESCE(d.description, ''), s.min_members, s.max_members, s.max_entries_per_school, 'draft', s.category, s.age_group
+    (title, description, min_members, max_members, max_entries_per_school, status, category, age_group, scoring_mode)
+SELECT s.title, COALESCE(d.description, ''), s.min_members, s.max_members, s.max_entries_per_school, 'draft', s.category, s.age_group,
+       -- solo events are judged by positions, group events by marks
+       CASE WHEN s.max_members = 1 THEN 'positions' ELSE 'marks' END
 FROM seed_events s
 LEFT JOIN seed_descriptions d
   ON d.title = s.title AND (d.age_group IS NULL OR d.age_group = s.age_group)
@@ -137,9 +139,9 @@ WHERE e.status = 'draft'
   AND NOT EXISTS (SELECT 1 FROM event_standings es WHERE es.event_id = e.id);
 
 -- 3. Scoring criteria ----------------------------------------------------------
--- One "Mark" criterion out of 100. Like the points, only for seeded events that
--- are still drafts and have no criteria yet, so criteria set in the app are
--- never added to or overwritten.
+-- One "Mark" criterion out of 100, for events scored by marks. Like the points,
+-- only for seeded events that are still drafts and have no criteria yet, so
+-- criteria set in the app are never added to or overwritten.
 
 INSERT INTO event_criteria (event_id, title, max_score)
 SELECT e.id, 'Mark', 100
@@ -147,12 +149,13 @@ FROM events e
 JOIN seed_events s
   ON s.title = e.title AND s.category = e.category AND s.age_group = e.age_group
 WHERE e.status = 'draft'
+  AND e.scoring_mode = 'marks'
   AND NOT EXISTS (SELECT 1 FROM event_criteria ec WHERE ec.event_id = e.id);
 
 -- 4. What the seeded events look like now --------------------------------------
 
 SELECT e.id, e.title, e.category, e.age_group, e.min_members, e.max_members,
-       e.max_entries_per_school, e.status,
+       e.max_entries_per_school, e.status, e.scoring_mode,
        (SELECT COUNT(*) FROM event_standings es WHERE es.event_id = e.id) AS positions,
        (SELECT COUNT(*) FROM event_criteria ec WHERE ec.event_id = e.id) AS criteria
 FROM events e
