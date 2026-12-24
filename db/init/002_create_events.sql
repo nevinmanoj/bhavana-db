@@ -33,6 +33,10 @@ CREATE TABLE events (
     -- draft or preparing, so it is fixed before judging can start.
     scoring_mode TEXT NOT NULL DEFAULT 'marks'
         CHECK (scoring_mode IN ('marks', 'positions')),
+    -- Give consolation prizes, bringing the event's winners up to 5 (see
+    -- validate_placement in 016_create_entry_placements.sql for the rule).
+    -- Not a core field: editable until the event is finalized.
+    consolation_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT valid_member_range
@@ -96,6 +100,15 @@ BEGIN
         RAISE EXCEPTION
         USING ERRCODE = 'P0219',
         MESSAGE = FORMAT('Scoring mode can only be changed while the event is DRAFT or PREPARING. Current status: %s', OLD.status);
+    END IF;
+
+    -- Turning consolation prizes off would strand the ones already on the
+    -- positions sheet.
+    IF OLD.consolation_enabled AND NOT NEW.consolation_enabled
+       AND EXISTS (SELECT 1 FROM entry_placements WHERE event_id = OLD.id AND position IS NULL) THEN
+        RAISE EXCEPTION
+        USING ERRCODE = 'P0220',
+        MESSAGE = 'Consolation prizes cannot be turned off while entries hold one';
     END IF;
 
     RETURN NEW;

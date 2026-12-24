@@ -9,14 +9,21 @@
 -- event_standings, and each entry on it gets that position's full points
 -- at finalize.
 --
---   validate_placement                 INSERT / UPDATE   P0701-P0704
+-- A NULL position is a consolation prize (events.consolation_enabled). An
+-- event has at most
+--   5 - GREATEST(entries holding a position, positions in the points list)
+-- of them, so they bring the winners up to 5. Positions themselves are never
+-- limited. The same rule is in the backend (core.ConsolationSlots) and the
+-- frontend (lib/consolation.ts).
+--
+--   validate_placement                 INSERT / UPDATE   P0701-P0704, P0706-P0708
 --   protect_finalized_placement_delete DELETE            P0705
 
 CREATE TABLE IF NOT EXISTS entry_placements (
     id BIGSERIAL PRIMARY KEY,
     event_id BIGINT NOT NULL,
     entry_id BIGINT NOT NULL,
-    position INTEGER NOT NULL CHECK (position >= 1),
+    position INTEGER CHECK (position >= 1),  -- NULL = consolation prize
     recorded_by BIGINT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
@@ -47,21 +54,27 @@ RETURNS TRIGGER AS $$
 DECLARE
     ev_status  TEXT;
     ev_mode    TEXT;
+    ev_consolation BOOLEAN;
+    n_listed       INTEGER;
+    n_placed       INTEGER;
+    n_consolation  INTEGER;
 BEGIN
     -- Only recorded_by / updated_at changed (for example ON DELETE SET NULL
     -- from a user): bookkeeping, not a new position.
     IF TG_OP = 'UPDATE'
        AND NEW.event_id = OLD.event_id
        AND NEW.entry_id = OLD.entry_id
-       AND NEW.position = OLD.position THEN
+       AND NEW.position IS NOT DISTINCT FROM OLD.position THEN
         RETURN NEW;
     END IF;
 
-    -- FOR SHARE: a write racing a concurrent finalize waits for it and then
-    -- sees 'finalized' (see 013_lock_finalized_events.sql).
-    SELECT status, scoring_mode INTO ev_status, ev_mode
+    -- The lock makes a write racing a concurrent finalize wait for it and then
+    -- see 'finalized' (see 013_lock_finalized_events.sql). NO KEY UPDATE rather
+    -- than SHARE, so two judges writing at once also wait for each other and
+    -- can't both take the last consolation prize.
+    SELECT status, scoring_mode, consolation_enabled INTO ev_status, ev_mode, ev_consolation
     FROM events WHERE id = NEW.event_id
-    FOR SHARE;
+    FOR NO KEY UPDATE;
 
     IF ev_status IS DISTINCT FROM 'open' THEN
         RAISE EXCEPTION
@@ -81,10 +94,41 @@ BEGIN
         MESSAGE = FORMAT('Entry %s does not belong to event %s', NEW.entry_id, NEW.event_id);
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM event_standings WHERE event_id = NEW.event_id AND position = NEW.position) THEN
+    IF NEW.position IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM event_standings WHERE event_id = NEW.event_id AND position = NEW.position) THEN
         RAISE EXCEPTION
         USING ERRCODE = 'P0704',
         MESSAGE = FORMAT('Position %s is not in this event''s points list', NEW.position);
+    END IF;
+
+    IF NEW.position IS NULL AND NOT ev_consolation THEN
+        RAISE EXCEPTION
+        USING ERRCODE = 'P0706',
+        MESSAGE = 'This event has no consolation prizes';
+    END IF;
+
+    -- The sheet as it will be after this write. The entry's own current row is
+    -- left out, since this write replaces it.
+    SELECT COUNT(*) INTO n_listed FROM event_standings WHERE event_id = NEW.event_id;
+    SELECT COUNT(position), COUNT(*) - COUNT(position) INTO n_placed, n_consolation
+    FROM entry_placements
+    WHERE event_id = NEW.event_id AND entry_id <> NEW.entry_id;
+
+    IF NEW.position IS NULL THEN
+        n_consolation := n_consolation + 1;
+    ELSE
+        n_placed := n_placed + 1;
+    END IF;
+
+    IF n_consolation > 0 AND n_consolation > 5 - GREATEST(n_placed, n_listed) THEN
+        IF NEW.position IS NULL THEN
+            RAISE EXCEPTION
+            USING ERRCODE = 'P0707',
+            MESSAGE = 'No consolation prize is left for this event';
+        END IF;
+        RAISE EXCEPTION
+        USING ERRCODE = 'P0708',
+        MESSAGE = 'The event already has 5 winners; a consolation prize must be removed first';
     END IF;
 
     RETURN NEW;

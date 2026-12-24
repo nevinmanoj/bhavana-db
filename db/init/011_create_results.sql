@@ -10,6 +10,10 @@ CREATE TABLE results (
     -- the same total (snapshot, like the rest of the row). NULL = no tie on
     -- total, or the tie was not broken and the position is shared.
     tiebreak_criterion TEXT,
+    -- Won a consolation prize, which carries no points. position is then the
+    -- entry's rank below the places with points, or NULL in an event scored by
+    -- positions (consolations have no order there).
+    is_consolation BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT uq_result_event_entry
@@ -17,6 +21,9 @@ CREATE TABLE results (
 
     CONSTRAINT unscored_has_no_points
         CHECK (position IS NOT NULL OR points IS NULL),
+
+    CONSTRAINT consolation_has_no_points
+        CHECK (NOT is_consolation OR points IS NULL),
 
     CONSTRAINT fk_event
         FOREIGN KEY (event_id)
