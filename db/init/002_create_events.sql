@@ -37,6 +37,12 @@ CREATE TABLE events (
     -- validate_placement in 016_create_entry_placements.sql for the rule).
     -- Not a core field: editable until the event is finalized.
     consolation_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    -- Events scored by marks: how far behind the lowest place held an entry's
+    -- total may be and still get a consolation prize, as a percentage of the
+    -- event's total marks (the sum of event_criteria.max_score). Applied by
+    -- the backend at finalize; editable until then.
+    consolation_gap_percent NUMERIC(5,2) NOT NULL DEFAULT 5
+        CHECK (consolation_gap_percent BETWEEN 0 AND 100),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT valid_member_range
